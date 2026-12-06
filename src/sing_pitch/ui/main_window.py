@@ -1891,10 +1891,14 @@ class MainWindow(QtWidgets.QWidget):
             self._lyrics_editor.close()
             self._lyrics_editor = None
 
-    def _show_lyrics_of(self, melody) -> None:
-        """The Lyrics of the Melody's song over the plot (lyrics.json, docs/lyrics.md); none outside Melody or for a
-        song without them. Read again only when the file changed (sing-pitch lyrics --force while the window is open)."""
+    def _show_lyrics_of(self, melody, reread: bool = True) -> None:
+        """The Lyrics of the Melody's song in their row (lyrics.json, docs/lyrics.md); none outside Melody or for a song
+        without them. Choosing a song or a Reference reads the file again when it changed (sing-pitch lyrics --force
+        while the window is open). reread=False (Start, a replay) touches no file when that song's are held already:
+        Start does nothing it did not do before them (a Timeline test races the first tick against the worker)."""
         if getattr(self, "_lyrics_view", None) is None:
+            return
+        if not reread and melody is not None and self._lyrics_song is not None                 and self._lyrics_song[0] == melody.song_id:
             return
         lyrics, key = None, None
         if melody is not None:
@@ -1913,7 +1917,7 @@ class MainWindow(QtWidgets.QWidget):
     def _show_melody(self, reference: Reference, latency_s: float, octave_k: int = 0) -> None:
         self._previewing, self._preview_clock, self._idle_octave = False, None, 0     # a preview sets these after
         self._melody = reference if reference.kind == "melody" else None
-        self._show_lyrics_of(self._melody)
+        self._show_lyrics_of(self._melody, reread=False)   # Start and replays: no disk read when already held
         self._melody_latency = latency_s
         self._ahead = np.empty(0)
         for curve in (self._ref_curve, *self._guide_curves, *self._verdict_curves.values()):
