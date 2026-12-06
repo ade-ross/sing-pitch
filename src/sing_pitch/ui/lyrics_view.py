@@ -64,9 +64,12 @@ def _word_at(line: LyricLine, song_s: float) -> int:
 
 
 class LyricsStrip(QtWidgets.QWidget):
+    edit_requested = QtCore.Signal()          # a double-click: open the Lyrics editor
+
     def __init__(self):
         super().__init__()
         self._lyrics: Lyrics | None = None
+        self._last_s: float | None = None
         self._moment = Moment(None, -1, False, None)
         self._big, self._small = QtGui.QFont(self.font()), QtGui.QFont(self.font())
         self._big.setPointSizeF(self.font().pointSizeF() * 1.45)
@@ -75,7 +78,7 @@ class LyricsStrip(QtWidgets.QWidget):
         big, small = QtGui.QFontMetrics(self._big), QtGui.QFontMetrics(self._small)
         self.setFixedHeight(big.lineSpacing() + small.lineSpacing() + 14)
         self.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Fixed)   # never asks for width
-        self.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents)
+        self.setToolTip("Double-click to correct the lyrics")
 
     # --- what to show --------------------------------------------------------------------------------------------
     @property
@@ -90,13 +93,19 @@ class LyricsStrip(QtWidgets.QWidget):
         """The chosen song's Lyrics (None: it has none): shown from the next show_at()."""
         self._lyrics = lyrics if lyrics is not None and any(not ln.skipped for ln in lyrics.lines) else None
         self._moment = Moment(None, -1, False, None)
+        if self._last_s is not None:
+            self.show_at(self._last_s)            # edited lyrics show at once, even with the song standing still
         self.update()
 
     def show_at(self, song_s: float) -> None:
+        self._last_s = song_s
         m = moment(self._lyrics, song_s)
         if m != self._moment:
             self._moment = m
             self.update()
+
+    def mouseDoubleClickEvent(self, event) -> None:
+        self.edit_requested.emit()
 
     # --- drawing -----------------------------------------------------------------------------------------------------
     def paintEvent(self, event) -> None:

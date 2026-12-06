@@ -555,6 +555,8 @@ class MainWindow(QtWidgets.QWidget):
         plot.addItem(self._dots)
         self._plot = plot
         self._lyrics_view = LyricsStrip()                      # its own row above the Timeline, shown with it
+        self._lyrics_view.edit_requested.connect(self.edit_lyrics)     # a double-click on it
+        self._lyrics_editor = None
         self._lyrics_song: tuple[str, float] | None = None    # (song id, lyrics.json mtime) of what it holds
         plot.getViewBox().sigResized.connect(self._apply_y)     # a taller or shorter plot re-spaces the note names
         self._set_y(60)
@@ -1805,7 +1807,7 @@ class MainWindow(QtWidgets.QWidget):
         otherwise live on with the song playing from a hidden window). The worker thread is stopped here, before any
         Qt object goes. Each step is tried even if one before it fails."""
         for step in (self._close_take, self._close_replay, self._close_calibration, self._close_speed_work,
-                     self._close_history):
+                     self._close_history, self._close_lyrics_editor):
             try:
                 step()
             except Exception:
@@ -1855,6 +1857,39 @@ class MainWindow(QtWidgets.QWidget):
             if self._runner is not None:
                 self._stop()
             self.summary_label.setText(f"Could not start: {exc}")
+
+    def edit_lyrics(self) -> None:
+        """Open the Lyrics editor for the Melody's song (a window beside this one: the song can play meanwhile)."""
+        from .lyrics_editor import LyricsEditor
+
+        melody = self._melody or self._idle_melody
+        if melody is None:
+            return
+        try:
+            song = Library(self._home).get(melody.song_id)
+            lyrics = lyrics_store.load(song.dir)
+        except Exception:
+            lyrics = None
+        if lyrics is None:
+            self.summary_label.setText("This song has no lyrics yet: sing-pitch lyrics <song> adds them.")
+            return
+        if self._lyrics_editor is not None and self._lyrics_editor.isVisible():
+            if self._lyrics_editor.song_dir == song.dir:
+                self._lyrics_editor.raise_()
+                self._lyrics_editor.activateWindow()
+                return
+            self._lyrics_editor.close()
+        self._lyrics_editor = LyricsEditor(song.meta.title, song.dir, lyrics, self._lyrics_edited, parent=self)
+        self._lyrics_editor.show()
+
+    def _lyrics_edited(self, lyrics) -> None:
+        """A change in the editor shows at once; lyrics.json is written only when the editor saves."""
+        self._lyrics_view.set_lyrics(lyrics)
+
+    def _close_lyrics_editor(self) -> None:
+        if self._lyrics_editor is not None:
+            self._lyrics_editor.close()
+            self._lyrics_editor = None
 
     def _show_lyrics_of(self, melody) -> None:
         """The Lyrics of the Melody's song over the plot (lyrics.json, docs/lyrics.md); none outside Melody or for a

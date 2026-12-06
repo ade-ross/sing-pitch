@@ -79,25 +79,41 @@ lines Whisper itself missed.
 
 ## In the window
 
-With Reference: Melody and a song that has `lyrics.json`, a strip over the bottom of the plot shows:
+With Reference: Melody, a row between the plot and the Timeline shows:
 
 - **the line being sung**: the words already sung white, the word being sung yellow, the rest grey;
 - **the next line** under it, smaller.
 
-The line shows 0.4 s before its first word, so the eye is there in time. It stays until the next one is due, or 1.2 s
-after its last word. In a pause, the next line comes up dimmed when it starts within 4 s. Skipped lines are never
-shown. Doubtful lines are drawn in italics and dimmed: the words are right, the times may not be.
+A song without `lyrics.json` shows a one-line hint there instead. The line shows 0.4 s before its first word, so the
+eye is there in time. It stays until the next one is due, or 1.2 s after its last word. In a pause, the next line
+comes up dimmed when it starts within 4 s. Skipped lines are never shown. Doubtful lines are drawn in italics and
+dimmed: the words are right, the times may not be.
 
 It follows the song heard, the one under the now-line, the same time as the Timeline's playhead, so it is right at any
 Speed, after a jump, in a loop and in a replay. Before Start it shows the line where Start would begin.
 
-It is a child of the plot, not a row of the layout. The window's size rules (#52, #66: no text may ever change the
-window's size, since a resize under a running Take breaks the sync, #49) cannot be broken by it, and the mouse goes
-through it to the plot. Run `sing-pitch lyrics --force` while the window is open, then choose the song again: the new
-file is read (it is read again only when it changed).
+The row has a fixed height and asks for no width. It is shown and hidden with the Timeline, and its height is counted
+in the Timeline's room (`MainWindow._show_timeline`). So the window's minimum size is the same in every state, which
+the window's rules ask for (#52, #66: a resize under a running Take breaks the sync, #49). A first version lay over the
+bottom of the plot instead; it covered the low notes.
 
-Code: `ui/lyrics_view.py` (`moment()` decides what shows at a song time; `LyricsOverlay` draws it), wired in
-`MainWindow._show_lyrics_of` and next to each `timeline.set_playhead`.
+## Correcting by hand: the editor
+
+A double-click on the Lyrics row opens the editor, a window beside the main one. It does not block the main window:
+the song can play, or a Take run, while lines are moved, and every change shows in the Lyrics row at once.
+
+- **◀ Earlier / Later ▶** (Ctrl+Left / Ctrl+Right) move the selected lines, every word with them, by **Step**
+  (0.1 s by default).
+- **Not sung** hides the selected lines: this version does not sing them. **Sung** puts lines back, into the gap
+  between the placed lines around them, their words spread by letters. Move them after if needed.
+- Double-click a line's text to correct it. Its words are spread over the line's own span by their letters.
+- **Save** writes `lyrics.json`, and so does **Close**. **Revert** goes back to the last save. Closing never asks a
+  question, so nothing can stop the app from closing, or a test, behind a dialog.
+
+A line moved, put back or corrected by hand is no longer doubtful: a person has checked it. Code: `lyrics/edit.py`
+(the edits, each returning new Lyrics) and `ui/lyrics_editor.py`. The editor holds the main window only weakly
+(`WeakMethod`, like `_FocusKeeper`) and connects bound methods, not lambdas, so no reference cycle keeps a window
+alive (the tests' `_no_qt_object_is_left_to_the_cycle_collector`).
 
 ## lyrics.json
 
@@ -114,5 +130,5 @@ with no times. `format` lets a later version refuse a file it does not know inst
 
 ## Next
 
-- Make them at import time (opt-out), and redo them from the window with pasted text.
-- A small editor to nudge a line earlier or later.
+- Make them at import time (opt-out), and add or redo them from the window with pasted text.
+- In the editor, a click on a line could jump the song there.
