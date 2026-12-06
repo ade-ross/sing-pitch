@@ -43,18 +43,33 @@ def search_query(title: str) -> str:
     return " ".join(q.split())
 
 
+def search_queries(title: str) -> list[str]:
+    """The searches to try, best first: the whole cleaned title, then the song's name alone when the title has more
+    around it: a quoted name ("X covers Y's 'Song' for Z": Song) or what follows " - " (Artist - Song)."""
+    out = [search_query(title) or title]
+    quoted = re.findall(r"(?<!\w)[\"'‘“](\w[^\"’”]{2,}?)[\"'’”](?!\w)", title)   # not an apostrophe in a word
+    out += [search_query(q) for q in quoted]
+    if " - " in title:
+        out.append(search_query(title.split(" - ", 1)[1]))
+    return list(dict.fromkeys(q for q in out if q))
+
+
 def find(title: str, duration_s: float | None = None,
          fetch: Callable[[str], bytes] | None = None) -> FoundLyrics:
-    """The best match for the song title: among the results with lyrics, the one closest in duration."""
-    query = search_query(title) or title
-    url = API + "?" + urllib.parse.urlencode({"q": query})
-    try:
-        results = json.loads((fetch or _get)(url))
-    except (OSError, ValueError) as exc:          # no network, a timeout, not JSON
-        raise LyricsNotFound(f"LRCLIB could not be asked ({exc})") from exc
-    usable = [r for r in results if (r.get("plainLyrics") or r.get("syncedLyrics")) and not r.get("instrumental")]
+    """The best match for the song title: among the results with lyrics, the one closest in duration. A search that
+    finds nothing is followed by the next of search_queries()."""
+    usable, queries = [], search_queries(title)
+    for query in queries:
+        url = API + "?" + urllib.parse.urlencode({"q": query})
+        try:
+            results = json.loads((fetch or _get)(url))
+        except (OSError, ValueError) as exc:      # no network, a timeout, not JSON
+            raise LyricsNotFound(f"LRCLIB could not be asked ({exc})") from exc
+        usable = [r for r in results if (r.get("plainLyrics") or r.get("syncedLyrics")) and not r.get("instrumental")]
+        if usable:
+            break
     if not usable:
-        raise LyricsNotFound(f"no lyrics on LRCLIB for {query!r}")
+        raise LyricsNotFound(f"no lyrics on LRCLIB for {queries[0]!r}")
     best = min(usable, key=lambda r: abs((r.get("duration") or 0) - duration_s) if duration_s else 0)
     text = best.get("plainLyrics") or best.get("syncedLyrics")
     return FoundLyrics(lines_of(text), best.get("artistName", ""), best.get("trackName", ""),

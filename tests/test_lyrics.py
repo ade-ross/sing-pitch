@@ -67,6 +67,18 @@ def test_lrclib_picks_the_lyrics_closest_in_duration_and_sends_only_the_title():
     assert asked == ["https://lrclib.net/api/search?q=A+Song"]
 
 
+def test_a_long_title_that_finds_nothing_is_followed_by_the_songs_name_alone():
+    title = "Dominic Fike covers Cody ChesnuTT's 'Boylife in America' for Like A Version"
+    assert lrclib.search_queries(title)[1] == "Boylife in America"
+    assert lrclib.search_queries("Guns N' Roses - Don't Cry") == ["Guns N' Roses Don't Cry", "Don't Cry"]
+    asked = []
+    hit = json.dumps([dict(id=5, artistName="Cody ChesnuTT", trackName="Boylife in America", duration=141.0,
+                           plainLyrics="first line")]).encode()
+    found = lrclib.find(title, 147, fetch=lambda url: asked.append(url) or (hit if "Boylife+in+America" in url and
+                                                                          "covers" not in url else b"[]"))
+    assert found.lrclib_id == 5 and len(asked) == 2
+
+
 def test_no_lyrics_or_no_network_is_a_clear_error():
     with pytest.raises(lrclib.LyricsNotFound):
         lrclib.find("Nothing", None, fetch=lambda url: b"[]")
