@@ -1,5 +1,5 @@
-"""The Lyrics over the plot (ui/lyrics_view.py): the line being sung with its word lit, the next line under it; only in
-Melody, only for a song with lyrics.json, and never a change of the window's size (#52, #66)."""
+"""The Lyrics row between the plot and the Timeline (ui/lyrics_view.py): the line being sung with its word lit, the next
+line under it; shown with the Timeline (Melody), and never a change of the window's size (#52, #66)."""
 import pytest
 from app_speed import APP_SPEED
 from qa_helpers import LEAD_S, NOTES, singing_song
@@ -81,12 +81,13 @@ def test_the_lyrics_show_over_the_plot_in_melody_and_follow_the_take(tmp_path, s
         qa.set("song_box", song_with_lyrics.meta.title)
         qa.set("guide_box", True)                                       # the echo singer sings what plays
         assert view.isVisible() and view.current.line.text == "one two"  # the preview: where Start begins
-        assert view.parent() is qa.window.plot_widget and view.geometry().bottom() <= qa.window.plot_widget.height()
+        assert view.isVisible() == qa.window.timeline.isVisible()        # a row of its own, with the Timeline
+        assert view.geometry().bottom() < qa.window.timeline.geometry().top()
         qa.start_take()
         third = SONG.lines[2]
         qa.wait_until(lambda: view.current.line == third and view.current.word >= 1, timeout_s=10)
         assert view.isVisible()
-        assert window_sizes(qa.window) == before                        # it lies over the plot: no size changes
+        assert window_sizes(qa.window) == before                        # the Timeline's room includes it: no change
         qa.stop_take()
         qa.set("reference_box", "Nearest note")
         assert not view.isVisible()
@@ -98,7 +99,7 @@ def test_a_song_without_lyrics_shows_none_and_new_lyrics_show_when_the_song_is_c
         view = qa.window._lyrics_view
         qa.set("reference_box", "Melody")
         qa.set("song_box", song.meta.title)
-        assert view.lyrics is None and not view.isVisible()
+        assert view.lyrics is None and view.current.line is None and view.isVisible()   # the row, with a hint
         store.save(song.dir, SONG)                                     # `sing-pitch lyrics` while the window is open
         qa.set("reference_box", "Nearest note")
         qa.set("reference_box", "Melody")

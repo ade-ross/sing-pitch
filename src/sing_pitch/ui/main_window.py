@@ -40,7 +40,7 @@ from ..take_store import (last_take_id, load_frames, rescore_take, row_notes, ro
                           saved_config, saved_latency, saved_octave, saved_reference, saved_row, saved_song_times)
 from .eliding import ElidedLabel, eliding_combo
 from .gui_gc import collect_on_the_ui_thread_only
-from .lyrics_view import LyricsOverlay
+from .lyrics_view import LyricsStrip
 from .song_axis import SongTimeAxis
 from .timeline import Timeline
 from .speed_prep import SpeedPreparer
@@ -554,9 +554,8 @@ class MainWindow(QtWidgets.QWidget):
         self._dots = pg.ScatterPlotItem(size=6, pen=None)
         plot.addItem(self._dots)
         self._plot = plot
-        self._lyrics_view = LyricsOverlay(self.plot_widget)   # over the plot's bottom: never a row of the layout
+        self._lyrics_view = LyricsStrip()                      # its own row above the Timeline, shown with it
         self._lyrics_song: tuple[str, float] | None = None    # (song id, lyrics.json mtime) of what it holds
-        plot.getViewBox().sigResized.connect(self._place_lyrics)
         plot.getViewBox().sigResized.connect(self._apply_y)     # a taller or shorter plot re-spaces the note names
         self._set_y(60)
         self._set_now(0.0)
@@ -607,6 +606,7 @@ class MainWindow(QtWidgets.QWidget):
         notice.addWidget(self.headphones_button)
         layout.addLayout(notice)
         layout.addWidget(self.plot_widget, 1)
+        layout.addWidget(self._lyrics_view)
         layout.addWidget(self.timeline)
         layout.addWidget(self.summary_label)
 
@@ -617,6 +617,7 @@ class MainWindow(QtWidgets.QWidget):
         layout.setSpacing(ROW_SPACING)                      # a fixed gap (the style's differs per pair of widgets), so
         shown = not self.timeline.isHidden()               # the Timeline's room is exactly its height plus one gap
         self._plot_min_h, self._timeline_room = PLOT_MIN_H, max(self.timeline.minimumSize().height(), self.timeline.minimumSizeHint().height()) + ROW_SPACING
+        self._timeline_room += self._lyrics_view.height() + ROW_SPACING      # the Lyrics row comes and goes with it
         self._show_timeline(shown)
 
         self._timer = QtCore.QTimer(self)
@@ -827,14 +828,19 @@ class MainWindow(QtWidgets.QWidget):
     def _show_timeline(self, visible: bool) -> None:
         """Show or hide the Timeline without changing the window's minimum size: hidden, its room goes to the plot's
         minimum height (a window whose minimum changes with the Reference resizes itself, #52)."""
+        lyrics = getattr(self, "_lyrics_view", None)       # the Lyrics row comes and goes with the Timeline
         if not hasattr(self, "_timeline_room"):              # before the layout is built
             self.timeline.setVisible(visible)
+            if lyrics is not None:
+                lyrics.setVisible(visible)
             return
         if visible:                    # the plot gives its extra room back first, so the minimum never stands higher
             self.plot_widget.setMinimumHeight(self._plot_min_h)
             self.timeline.setVisible(True)
+            lyrics.setVisible(True)
         else:
             self.timeline.setVisible(False)
+            lyrics.setVisible(False)
             self.plot_widget.setMinimumHeight(self._plot_min_h + self._timeline_room)
 
     def _preview_song(self, *_) -> None:
@@ -1868,11 +1874,6 @@ class MainWindow(QtWidgets.QWidget):
                 lyrics = None
         self._lyrics_song = key
         self._lyrics_view.set_lyrics(lyrics)
-
-    def _place_lyrics(self, *_) -> None:
-        """The Lyrics lie along the bottom of the plot's data area, whatever the window's size."""
-        vb = self._plot.getViewBox()
-        self._lyrics_view.place(self.plot_widget.mapFromScene(vb.sceneBoundingRect()).boundingRect())
 
     def _show_melody(self, reference: Reference, latency_s: float, octave_k: int = 0) -> None:
         self._previewing, self._preview_clock, self._idle_octave = False, None, 0     # a preview sets these after

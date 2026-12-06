@@ -1,7 +1,7 @@
-"""The song's Lyrics over the bottom of the plot: the line being sung, its words lit as they are sung, and the next line
-under it. It lies over the plot instead of taking a row of the layout, so showing, hiding or changing it can never
-change the window's size (#52, #66: a window that resizes under a running Take breaks the sync, #49), and mouse
-events go through it to the plot.
+"""The song's Lyrics in their own row between the plot and the Timeline: the line being sung, its words lit as they are
+sung, and the next line under it. The row has a fixed height and asks for no width, and the window shows and hides it
+with the Timeline (MainWindow._show_timeline), so no text and no song can change the window's size (#52, #66: a
+window that resizes under a running Take breaks the sync, #49).
 
 Times are song times in original-tempo seconds (lyrics.json), the same as the Timeline playhead's: the window passes
 the song time heard (the one under the now-line) to show_at()."""
@@ -20,7 +20,8 @@ SUNG = QtGui.QColor("#f2f2f2")
 NOW = QtGui.QColor("#f7d046")            # the word being sung
 AHEAD = QtGui.QColor("#8a8a8a")
 NEXT = QtGui.QColor("#6f6f6f")
-BACKDROP = QtGui.QColor(20, 20, 20, 170)
+BACKDROP = QtGui.QColor("#1e1e1e")      # the plot's background: the row reads as part of it
+NO_LYRICS = "No lyrics for this song: sing-pitch lyrics <song> adds them"
 
 
 @dataclass(frozen=True)
@@ -62,18 +63,19 @@ def _word_at(line: LyricLine, song_s: float) -> int:
     return current
 
 
-class LyricsOverlay(QtWidgets.QWidget):
-    def __init__(self, plot_widget: QtWidgets.QWidget):
-        super().__init__(plot_widget)
-        self.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents)
-        self.setAttribute(QtCore.Qt.WA_NoSystemBackground)
+class LyricsStrip(QtWidgets.QWidget):
+    def __init__(self):
+        super().__init__()
         self._lyrics: Lyrics | None = None
         self._moment = Moment(None, -1, False, None)
         self._big, self._small = QtGui.QFont(self.font()), QtGui.QFont(self.font())
         self._big.setPointSizeF(self.font().pointSizeF() * 1.45)
         self._big.setBold(True)
         self._small.setPointSizeF(self.font().pointSizeF() * 1.1)
-        self.hide()
+        big, small = QtGui.QFontMetrics(self._big), QtGui.QFontMetrics(self._small)
+        self.setFixedHeight(big.lineSpacing() + small.lineSpacing() + 14)
+        self.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Fixed)   # never asks for width
+        self.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents)
 
     # --- what to show --------------------------------------------------------------------------------------------
     @property
@@ -85,33 +87,31 @@ class LyricsOverlay(QtWidgets.QWidget):
         return self._moment
 
     def set_lyrics(self, lyrics: Lyrics | None) -> None:
-        """The chosen song's Lyrics (None: none, or not a Melody): shown from the next show_at()."""
+        """The chosen song's Lyrics (None: it has none): shown from the next show_at()."""
         self._lyrics = lyrics if lyrics is not None and any(not ln.skipped for ln in lyrics.lines) else None
         self._moment = Moment(None, -1, False, None)
-        self.setVisible(self._lyrics is not None and self._moment.line is not None)
+        self.update()
 
     def show_at(self, song_s: float) -> None:
         m = moment(self._lyrics, song_s)
         if m != self._moment:
             self._moment = m
-            self.setVisible(m.line is not None)
             self.update()
-
-    # --- where -------------------------------------------------------------------------------------------------------
-    def place(self, area: QtCore.QRect) -> None:
-        """Lie along the bottom of `area` (the plot's data area, in the plot widget's coordinates)."""
-        big, small = QtGui.QFontMetrics(self._big), QtGui.QFontMetrics(self._small)
-        h = big.lineSpacing() + small.lineSpacing() + 14
-        self.setGeometry(area.left(), area.bottom() - h, area.width(), h)
 
     # --- drawing -----------------------------------------------------------------------------------------------------
     def paintEvent(self, event) -> None:
         m = self._moment
-        if m.line is None:
-            return
         p = QtGui.QPainter(self)
         p.setRenderHint(QtGui.QPainter.Antialiasing)
         p.fillRect(self.rect(), BACKDROP)
+        if m.line is None:
+            if self._lyrics is None:
+                p.setFont(self._small)
+                p.setPen(NEXT)
+                p.drawText(self.rect(), QtCore.Qt.AlignCenter,
+                           p.fontMetrics().elidedText(NO_LYRICS, QtCore.Qt.ElideRight, self.width() - 12))
+            p.end()
+            return
         big = QtGui.QFont(self._big)
         big.setItalic(m.line.doubtful)
         p.setFont(big)
