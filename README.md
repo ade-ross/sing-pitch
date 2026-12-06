@@ -123,8 +123,9 @@ cd ~/sing-pitch && uv run sing-pitch lyrics "wonderful tonight"
 Give part of the song's title. The app finds the lyrics on [LRCLIB](https://lrclib.net) and times every word to the
 singer's voice in your version of the song (about a third of the song's length; the first time it also downloads a
 1.2 GB model). If it finds none, or the wrong ones, paste the lyrics into a text file and add `--file lyrics.txt`. It
-says which lines it could not place and whether the lyrics match the version. Showing them while you sing comes soon;
-see [`docs/lyrics.md`](docs/lyrics.md).
+says which lines it could not place and whether the lyrics match the version. With Reference: Melody the lyrics then
+show over the bottom of the plot: the line being sung, its words lighting up as they are sung, and the next line
+under it. More in [`docs/lyrics.md`](docs/lyrics.md).
 
 ## Sing
 

@@ -1,8 +1,8 @@
 # Lyrics: the words of a song, timed to its vocal
 
 `sing-pitch lyrics <song>` gives an imported song its **Lyrics**: the text, and for every word the moment it is sung
-in *this* version of the song. They are kept in the song's folder as `lyrics.json`. Showing them while singing comes
-next (a line under the plot, the word being sung lit). This part makes them and checks them.
+in *this* version of the song. They are kept in the song's folder as `lyrics.json`, and with Reference: Melody the
+window shows them over the bottom of the plot while the song plays.
 
 ```
 uv run sing-pitch lyrics "vedrai"                      # text from LRCLIB
@@ -77,6 +77,28 @@ lines Whisper itself missed.
 - **Verdict "check":** more than 15 % of the lines skipped or doubtful. Of the 9 songs, only Wind of Change (the other
   version) got it.
 
+## In the window
+
+With Reference: Melody and a song that has `lyrics.json`, a strip over the bottom of the plot shows:
+
+- **the line being sung**: the words already sung white, the word being sung yellow, the rest grey;
+- **the next line** under it, smaller.
+
+The line shows 0.4 s before its first word, so the eye is there in time. It stays until the next one is due, or 1.2 s
+after its last word. In a pause, the next line comes up dimmed when it starts within 4 s. Skipped lines are never
+shown. Doubtful lines are drawn in italics and dimmed: the words are right, the times may not be.
+
+It follows the song heard, the one under the now-line, the same time as the Timeline's playhead, so it is right at any
+Speed, after a jump, in a loop and in a replay. Before Start it shows the line where Start would begin.
+
+It is a child of the plot, not a row of the layout. The window's size rules (#52, #66: no text may ever change the
+window's size, since a resize under a running Take breaks the sync, #49) cannot be broken by it, and the mouse goes
+through it to the plot. Run `sing-pitch lyrics --force` while the window is open, then choose the song again: the new
+file is read (it is read again only when it changed).
+
+Code: `ui/lyrics_view.py` (`moment()` decides what shows at a song time; `LyricsOverlay` draws it), wired in
+`MainWindow._show_lyrics_of` and next to each `timeline.set_playhead`.
+
 ## lyrics.json
 
 Song times in original-tempo seconds (they hold at any Speed), like `sections.json`. A skipped line keeps its text
@@ -92,7 +114,5 @@ with no times. `format` lets a later version refuse a file it does not know inst
 
 ## Next
 
-- Show the Lyrics in the window: the current line under the plot, the word being sung lit; skipped lines not shown,
-  doubtful ones dimmed.
 - Make them at import time (opt-out), and redo them from the window with pasted text.
 - A small editor to nudge a line earlier or later.
