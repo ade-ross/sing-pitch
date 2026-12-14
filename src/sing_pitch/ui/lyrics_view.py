@@ -22,6 +22,7 @@ AHEAD = QtGui.QColor("#8a8a8a")
 NEXT = QtGui.QColor("#6f6f6f")
 BACKDROP = QtGui.QColor("#1e1e1e")      # the plot's background: the row reads as part of it
 NO_LYRICS = "No lyrics for this song: sing-pitch lyrics <song> adds them"
+NONE_SUNG = "Every line is marked not sung: double-click to correct the lyrics"
 
 
 @dataclass(frozen=True)
@@ -37,7 +38,8 @@ class Moment:
 def moment(lyrics: Lyrics | None, song_s: float) -> Moment:
     if lyrics is None:
         return Moment(None, -1, False, None)
-    placed = [ln for ln in lyrics.lines if not ln.skipped and ln.start_s is not None]
+    placed = sorted((ln for ln in lyrics.lines if not ln.skipped and ln.start_s is not None),
+                    key=lambda ln: ln.start_s)                 # the editor can move a line past the next one
     for i, ln in enumerate(placed):
         nxt = placed[i + 1] if i + 1 < len(placed) else None
         until = ln.end_s + HOLD_S if nxt is None else min(ln.end_s + HOLD_S, nxt.start_s - LEAD_S)
@@ -91,11 +93,20 @@ class LyricsStrip(QtWidgets.QWidget):
 
     def set_lyrics(self, lyrics: Lyrics | None) -> None:
         """The chosen song's Lyrics (None: it has none): shown from the next show_at()."""
-        self._lyrics = lyrics if lyrics is not None and any(not ln.skipped for ln in lyrics.lines) else None
+        self._lyrics = lyrics
         self._moment = Moment(None, -1, False, None)
         if self._last_s is not None:
             self.show_at(self._last_s)            # edited lyrics show at once, even with the song standing still
         self.update()
+
+    @property
+    def hint(self) -> str | None:
+        """The text the row shows when no line is due: none, or why there are no lines to show."""
+        if self._lyrics is None:
+            return NO_LYRICS
+        if all(ln.skipped for ln in self._lyrics.lines):
+            return NONE_SUNG
+        return None
 
     def show_at(self, song_s: float) -> None:
         self._last_s = song_s
@@ -114,11 +125,12 @@ class LyricsStrip(QtWidgets.QWidget):
         p.setRenderHint(QtGui.QPainter.Antialiasing)
         p.fillRect(self.rect(), BACKDROP)
         if m.line is None:
-            if self._lyrics is None:
+            hint = self.hint
+            if hint is not None:
                 p.setFont(self._small)
                 p.setPen(NEXT)
                 p.drawText(self.rect(), QtCore.Qt.AlignCenter,
-                           p.fontMetrics().elidedText(NO_LYRICS, QtCore.Qt.ElideRight, self.width() - 12))
+                           p.fontMetrics().elidedText(hint, QtCore.Qt.ElideRight, self.width() - 12))
             p.end()
             return
         big = QtGui.QFont(self._big)

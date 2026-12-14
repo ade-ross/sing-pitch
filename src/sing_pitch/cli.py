@@ -111,11 +111,22 @@ def lyrics_main(argv: list[str], make_aligner=None, fetch=None, home: Path | Non
     except LookupError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
-    if store.load(song.dir) is not None and not args.force:
-        print(f"{song.meta.title} already has lyrics (--force to redo them)")
-        return 0
+    if not args.force:
+        try:
+            existing = store.load(song.dir)
+        except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
+            print(f"error: {song.dir / store.LYRICS} cannot be read ({e}); --force replaces it", file=sys.stderr)
+            return 1
+        if existing is not None:
+            print(f"{song.meta.title} already has lyrics (--force to redo them)")
+            return 0
     if args.file is not None:
-        lines = lines_of(args.file.read_text(encoding="utf-8"))
+        try:
+            text = args.file.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as e:
+            print(f"error: cannot read {args.file}: {e}", file=sys.stderr)
+            return 1
+        lines = lines_of(text)
         source, ref = "file", {"name": args.file.name}
     else:
         try:

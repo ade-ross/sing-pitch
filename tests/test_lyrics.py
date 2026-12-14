@@ -197,3 +197,67 @@ def test_an_unknown_song_or_missing_lyrics_is_an_error(tmp_path, capsys):
     assert cli.lyrics_main(["nope"], home=tmp_path) == 1
     assert cli.lyrics_main(["hello"], fetch=lambda url: b"[]", home=tmp_path) == 1
     assert "--file" in capsys.readouterr().err
+
+
+# --- review of PR #86 -------------------------------------------------------------------------------------------------
+def test_the_aligner_gives_one_frame_per_20_ms_of_the_vocal_across_its_30_s_chunks(tmp_path):
+    """wav2vec2 gives (n - 400) // 320 + 1 frames for n samples: a 30 s chunk on its own gives 1499, not 1500, so
+    chunks joined as they come put every later letter 20 ms earlier per cut. The stand-in model has that frame count
+    and writes the sample each frame starts at into its logits (vocal = the sample index, scaled)."""
+    from types import SimpleNamespace
+
+    import soundfile as sf
+    import torch
+
+    from sing_pitch.lyrics.aligner import SAMPLE_RATE, MmsAligner
+
+    scale = 2.0 ** -21
+    seconds = 65
+    sf.write(tmp_path / "v.wav", np.arange(seconds * SAMPLE_RATE, dtype=np.float32) * scale, SAMPLE_RATE,
+             subtype="FLOAT")
+
+    def conv_stack(x):
+        n = (x.shape[1] - 400) // 320 + 1
+        logits = torch.zeros(1, n, len(VOCAB))
+        logits[0, :, 0] = x[0, 320 * torch.arange(n)] / scale
+        return SimpleNamespace(logits=logits)
+
+    al = MmsAligner(tmp_path)
+    al._model, al._vocab = conv_stack, VOCAB
+    lp = al.logp(tmp_path / "v.wav")
+    assert lp.shape[0] == round(seconds / HOP_S)
+    starts = lp[:, 0] - lp[:, 1]                                   # the marker, back out of log_softmax
+    assert np.allclose(starts, 320 * np.arange(len(lp)), atol=2)
+
+
+@pytest.mark.parametrize("frames", [0, 1, 3])
+def test_a_vocal_too_short_for_the_lyrics_places_no_line_and_never_crashes(frames):
+    lines = [ids("hello there"), ids("general kenobi")]
+    flat = np.full((frames, len(VOCAB)), -np.log(len(VOCAB)))
+    for skip_cost in (8.0, None):
+        a = align(flat, lines, skip_cost=skip_cost)
+        assert a.skipped == [True, True] and (a.first == -1).all() and (a.last == -1).all()
+    lyr = build(["Hello there", "General Kenobi"], flat, VOCAB, source="file", source_ref={}, aligner="t")
+    assert all(ln.skipped and ln.start_s is None for ln in lyr.lines) and lyr.verdict == "mismatch"
+
+
+@pytest.mark.parametrize("bad", ["{not json", "[]", json.dumps({"format": 1, "lines": [{"text": "x", "odd": 1}]})])
+def test_force_replaces_a_lyrics_json_that_cannot_be_read_and_without_it_the_error_says_so(tmp_path, capsys, bad):
+    song = library_with_a_song(tmp_path)
+    (song.dir / store.LYRICS).write_text(bad, encoding="utf-8")
+    (tmp_path / "pasted.txt").write_text("Hello there\nGeneral Kenobi\n", encoding="utf-8")
+    lp = sung([(20, "hello there"), (120, "general kenobi")], 300)
+    args = [song.id, "--file", str(tmp_path / "pasted.txt")]
+    assert cli.lyrics_main(args, make_aligner=lambda: FakeAligner(lp), home=tmp_path) == 1
+    assert "--force" in capsys.readouterr().err
+    assert cli.lyrics_main(args + ["--force"], make_aligner=lambda: FakeAligner(lp), home=tmp_path) == 0
+    assert store.load(song.dir).source == "file"
+
+
+def test_a_lyrics_file_that_cannot_be_read_is_an_error_line_not_a_traceback(tmp_path, capsys):
+    library_with_a_song(tmp_path)
+    assert cli.lyrics_main(["hello", "--file", str(tmp_path / "typo.txt")], home=tmp_path) == 1
+    (tmp_path / "latin1.txt").write_bytes("Perch\xe9\n".encode("latin-1"))
+    assert cli.lyrics_main(["hello", "--file", str(tmp_path / "latin1.txt")], home=tmp_path) == 1
+    err = capsys.readouterr().err
+    assert err.count("error:") == 2 and "typo.txt" in err

@@ -118,3 +118,79 @@ def test_a_double_click_on_the_lyrics_row_opens_the_editor_and_its_changes_show_
         ed.save()
         ed.close()
         assert store.load(song.dir).lines[0].start_s == pytest.approx(5.5)
+
+
+# --- review of PR #86 -------------------------------------------------------------------------------------------------
+def test_lines_put_back_in_the_same_gap_share_it_by_their_letters_and_never_run_into_the_next_line():
+    lyr = Lyrics([line("one two", 8.0), line("aaaa", 0, skipped=True), line("left out", 0, skipped=True),
+                  line("bbbbbbbbbbbb", 0, skipped=True), line("four", 20.0)], "file", {}, "test", "now", "ok")
+    gap_start, gap_end = lyr.lines[0].end_s, lyr.lines[4].start_s
+    for chosen in ([1, 3], [1, 2, 3]):
+        back = edit.set_sung(lyr, chosen, True).lines
+        placed = [back[i] for i in chosen]
+        assert placed[0].start_s == gap_start and placed[-1].end_s == pytest.approx(gap_end)
+        for a, b in zip(placed, placed[1:]):
+            assert a.end_s == pytest.approx(b.start_s)
+        assert placed[-1].end_s - placed[-1].start_s > placed[0].end_s - placed[0].start_s   # 12 letters vs 4
+
+
+def test_a_short_line_put_back_still_gets_the_minimum_length():
+    lyr = Lyrics([line("one", 0.0), line("I", 0, skipped=True), line("a much longer line here", 0, skipped=True),
+                  line("four", 2.5)], "file", {}, "test", "now", "ok")
+    back = edit.set_sung(lyr, [1, 2], True).lines
+    assert back[1].end_s - back[1].start_s >= edit.MIN_LINE_S - 1e-9
+    assert back[2].end_s == pytest.approx(2.5)
+
+
+def test_two_gaps_with_the_same_bounds_stay_two_gaps():
+    # lines moved over each other can give two gaps the same (end before, start after): each is still its own gap
+    lyr = Lyrics([line("zero a b", 0.0, step=8 / 3), line("one", 0, skipped=True), line("two", 3.0, step=5.0),
+                  line("three", 0, skipped=True), line("four", 3.0, step=2.0)], "file", {}, "test", "now", "ok")
+    alone = edit.set_sung(lyr, [1], True).lines[1]
+    assert edit.set_sung(lyr, [1, 3], True).lines[1] == alone
+
+
+def test_the_table_follows_the_palette_so_a_dark_theme_stays_readable(editor):
+    from PySide6 import QtGui
+
+    pal = editor.table.palette()
+    pal.setColor(QtGui.QPalette.Base, QtGui.QColor("#202020"))
+    pal.setColor(QtGui.QPalette.Text, QtGui.QColor("#f0f0f0"))
+    editor.table.setPalette(pal)
+    editor._fill()
+    assert editor.table.item(0, 1).data(QtCore.Qt.ForegroundRole) is None          # drawn in the palette's text
+    skipped = editor.table.item(1, 1).foreground().color()
+    assert skipped == editor.table.palette().color(QtGui.QPalette.Disabled, QtGui.QPalette.Text)
+
+
+def test_an_emptied_line_text_is_refused_and_the_cell_shows_the_text_kept(editor):
+    editor.table.item(0, 1).setText("   ")
+    assert editor.lyrics == LYRICS and editor.table.item(0, 1).text() == "first line here"
+    editor.table.item(0, 1).setText("  first   line here ")                # the same words: shown as kept
+    assert editor.table.item(0, 1).text() == "first line here"
+
+
+def test_an_editor_left_open_on_another_song_never_changes_the_row(tmp_path):
+    from app_speed import APP_SPEED
+    from qa_helpers import NOTES, singing_song
+    from sing_pitch.qa import QA
+
+    a = singing_song(tmp_path, notes=NOTES * 2, tail_s=1.0, title="Song A")
+    b = singing_song(tmp_path, notes=NOTES * 2, tail_s=1.0, title="Song B")
+    store.save(a.dir, Lyrics([line("song a words", 0.5, step=0.3)], "file", {}, "test", "now", "ok"))
+    lyrics_b = Lyrics([line("song b words", 0.5, step=0.3)], "file", {}, "test", "now", "ok")
+    store.save(b.dir, lyrics_b)
+    with QA(tmp_path, mic="echo", time_scale=APP_SPEED) as qa:
+        qa.set("reference_box", "Melody")
+        qa.set("song_box", "Song A")
+        row = qa.window._lyrics_view
+        qa.window.edit_lyrics()
+        ed = qa.window._lyrics_editor
+        qa.set("song_box", "Song B")
+        assert row.lyrics == lyrics_b
+        ed.select([0])
+        ed.later()                                                      # A's editor, B in the window
+        assert row.lyrics == lyrics_b
+        qa.set("song_box", "Song A")                                    # back to A: its unsaved edit shows
+        assert row.lyrics == ed.lyrics
+        ed.close()

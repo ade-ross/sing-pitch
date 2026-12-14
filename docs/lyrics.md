@@ -105,7 +105,8 @@ the song can play, or a Take run, while lines are moved, and every change shows 
 - **◀ Earlier / Later ▶** (Ctrl+Left / Ctrl+Right) move the selected lines, every word with them, by **Step**
   (0.1 s by default).
 - **Not sung** hides the selected lines: this version does not sing them. **Sung** puts lines back, into the gap
-  between the placed lines around them, their words spread by letters. Move them after if needed.
+  between the placed lines around them, their words spread by letters. Lines put back into the same gap share it in
+  order: each gets at least 0.6 s, the rest by letters. Move them after if needed.
 - Double-click a line's text to correct it. Its words are spread over the line's own span by their letters.
 - **Save** writes `lyrics.json`, and so does **Close**. **Revert** goes back to the last save. Closing never asks a
   question, so nothing can stop the app from closing, or a test, behind a dialog.

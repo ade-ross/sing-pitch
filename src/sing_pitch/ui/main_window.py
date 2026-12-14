@@ -557,6 +557,7 @@ class MainWindow(QtWidgets.QWidget):
         self._lyrics_view = LyricsStrip()                      # its own row above the Timeline, shown with it
         self._lyrics_view.edit_requested.connect(self.edit_lyrics)     # a double-click on it
         self._lyrics_editor = None
+        self._lyrics_editor_song: str | None = None           # the song the editor is open on
         self._lyrics_song: tuple[str, float] | None = None    # (song id, lyrics.json mtime) of what it holds
         plot.getViewBox().sigResized.connect(self._apply_y)     # a taller or shorter plot re-spaces the note names
         self._set_y(60)
@@ -1880,11 +1881,21 @@ class MainWindow(QtWidgets.QWidget):
                 return
             self._lyrics_editor.close()
         self._lyrics_editor = LyricsEditor(song.meta.title, song.dir, lyrics, self._lyrics_edited, parent=self)
+        self._lyrics_editor_song = melody.song_id
         self._lyrics_editor.show()
 
     def _lyrics_edited(self, lyrics) -> None:
-        """A change in the editor shows at once; lyrics.json is written only when the editor saves."""
-        self._lyrics_view.set_lyrics(lyrics)
+        """A change in the editor shows at once; lyrics.json is written only when the editor saves. An editor left
+        open on another song changes nothing here: its edits show when that song is chosen again."""
+        if self._lyrics_song is not None and self._lyrics_song[0] == self._lyrics_editor_song:
+            self._lyrics_view.set_lyrics(lyrics)
+
+    def _editing_lyrics_of(self, song_id: str):
+        """The editor's Lyrics when it is open on this song (they may not be saved yet), else None."""
+        ed = self._lyrics_editor
+        if ed is not None and ed.isVisible() and self._lyrics_editor_song == song_id:
+            return ed.lyrics
+        return None
 
     def _close_lyrics_editor(self) -> None:
         if self._lyrics_editor is not None:
@@ -1908,7 +1919,7 @@ class MainWindow(QtWidgets.QWidget):
                 key = (melody.song_id, path.stat().st_mtime if path.exists() else 0.0)
                 if key == self._lyrics_song:
                     return
-                lyrics = lyrics_store.load(song_dir)
+                lyrics = self._editing_lyrics_of(melody.song_id) or lyrics_store.load(song_dir)
             except Exception:           # a song or a lyrics.json that cannot be read: no Lyrics, the rest works
                 lyrics = None
         self._lyrics_song = key

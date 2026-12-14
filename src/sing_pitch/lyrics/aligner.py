@@ -15,6 +15,10 @@ import numpy as np
 MODEL = "MahmoudAshraf/mms-300m-1130-forced-aligner"
 SAMPLE_RATE = 16000
 CHUNK_S = 30                 # the model sees the vocal 30 s at a time (memory); letters at a cut are rare and short
+HOP = 320                    # samples per frame (20 ms)
+RECEPTIVE = 400              # samples one frame hears: n samples give (n - 400) // 320 + 1 frames, so a chunk alone
+                             # gives one frame less than its length / 20 ms (1499 for 30 s). Each chunk therefore
+                             # hears the next 80 samples too (zeros after the end), and gives exactly length // 320.
 
 
 class MmsAligner:
@@ -46,12 +50,15 @@ class MmsAligner:
         model = self._load()
         x = _mono_16k(vocals)
         parts = []
+        chunk = CHUNK_S * SAMPLE_RATE
         with torch.inference_mode():
-            for i in range(0, len(x), CHUNK_S * SAMPLE_RATE):
-                seg = x[i:i + CHUNK_S * SAMPLE_RATE]
-                if len(seg) < 400:                 # shorter than the model's receptive field: nothing to hear
+            for i in range(0, len(x), chunk):
+                frames = min(chunk, len(x) - i) // HOP
+                if frames == 0:                    # under 20 ms left: no whole frame to hear
                     break
-                logits = model(torch.from_numpy(seg)[None]).logits[0]
+                seg = x[i:i + frames * HOP + RECEPTIVE - HOP]
+                seg = np.pad(seg, (0, frames * HOP + RECEPTIVE - HOP - len(seg)))
+                logits = model(torch.from_numpy(seg)[None]).logits[0][:frames]
                 parts.append(torch.log_softmax(logits, -1).numpy().astype(np.float32))
         return np.concatenate(parts) if parts else np.zeros((0, len(self.vocab)), np.float32)
 

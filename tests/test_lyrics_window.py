@@ -104,3 +104,27 @@ def test_a_song_without_lyrics_shows_none_and_new_lyrics_show_when_the_song_is_c
         qa.set("reference_box", "Nearest note")
         qa.set("reference_box", "Melody")
         assert view.lyrics == SONG and view.isVisible()
+
+
+# --- review of PR #86 -------------------------------------------------------------------------------------------------
+def test_a_line_moved_past_the_next_one_in_the_editor_does_not_hide_it():
+    from sing_pitch.lyrics import edit
+
+    a, b = line("first words", 10.0, step=1.0), line("second words", 13.0, step=1.0)      # 10-12 s and 13-15 s
+    moved = edit.shift(lyrics(a, b), [0], 4.0)                                             # a now 14-16 s
+    assert moment(moved, 13.0).line == b
+    assert moment(moved, 15.5).line == moved.lines[0]                                      # after b ends
+
+
+def test_lyrics_with_every_line_marked_not_sung_do_not_say_the_song_has_none(qtbot):
+    from sing_pitch.ui.lyrics_view import NO_LYRICS, LyricsStrip
+
+    view = LyricsStrip()
+    qtbot.addWidget(view)
+    view.set_lyrics(None)
+    assert view.hint == NO_LYRICS
+    none_sung = lyrics(line("gone", 0, skipped=True))
+    view.set_lyrics(none_sung)
+    assert view.lyrics == none_sung and view.hint != NO_LYRICS and view.current.line is None
+    view.set_lyrics(SONG)
+    assert view.hint is None

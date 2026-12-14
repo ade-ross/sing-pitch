@@ -26,19 +26,32 @@ def shift(lyrics: Lyrics, indices, delta_s: float) -> Lyrics:
 
 def set_sung(lyrics: Lyrics, indices, sung: bool) -> Lyrics:
     """Mark lines not sung in this version (they keep their text, lose their times), or sung: a line put back gets the
-    gap between the placed lines around it, its words spread by their letters (move it after if needed)."""
+    gap between the placed lines around it, its words spread by their letters (move it after if needed). Lines put
+    back into the same gap share it, in order, by their letters."""
     lines = list(lyrics.lines)
-    for i in sorted(indices):
-        ln = lines[i]
-        if not sung:
+    if not sung:
+        for i in sorted(indices):
+            ln = lines[i]
             lines[i] = replace(ln, skipped=True, doubtful=False, start_s=None, end_s=None,
                                words=[LyricWord(w.text, None, None) for w in ln.words])
-        elif ln.skipped:
-            before = next((lines[k].end_s for k in range(i - 1, -1, -1) if not lines[k].skipped), 0.0)
-            after = next((lines[k].start_s for k in range(i + 1, len(lines)) if not lines[k].skipped), None)
-            start = before
-            end = max(start + MIN_LINE_S, after if after is not None else start + 2.0)
-            lines[i] = _timed(ln.text, start, end)
+        return replace(lyrics, lines=lines)
+    gaps: dict[tuple[int, int], list[int]] = {}             # (placed line before, placed line after): -1 / len = none
+    for i in sorted(indices):
+        if lines[i].skipped:
+            prev = next((k for k in range(i - 1, -1, -1) if not lines[k].skipped), -1)
+            nxt = next((k for k in range(i + 1, len(lines)) if not lines[k].skipped), len(lines))
+            gaps.setdefault((prev, nxt), []).append(i)
+    for (prev, nxt), group in gaps.items():
+        before = lines[prev].end_s if prev >= 0 else 0.0
+        n = len(group)
+        end = max(before + MIN_LINE_S * n, lines[nxt].start_s if nxt < len(lines) else before + 2.0 * n)
+        spare = end - before - MIN_LINE_S * n                # each gets MIN_LINE_S, the rest goes by letters
+        weights = [max(1, len(letters(lines[i].text))) for i in group]
+        t = before
+        for i, w in zip(group, weights):
+            d = MIN_LINE_S + spare * w / sum(weights)
+            lines[i] = _timed(lines[i].text, t, t + d)
+            t += d
     return replace(lyrics, lines=lines)
 
 

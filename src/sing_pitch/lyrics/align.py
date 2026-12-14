@@ -37,6 +37,9 @@ def align(logp: np.ndarray, lines: list[np.ndarray], skip_cost: float | None = 8
         return Alignment(np.zeros(0, int), np.zeros(0, int), [True] * len(lines), 0.0)
     tokens = np.concatenate([np.asarray(x, int) for x in lines if len(x)])
     T, S = logp.shape[0], 2 * n_tok + 1
+    nothing = Alignment(np.full(n_tok, -1), np.full(n_tok, -1), [True] * len(lines), NEG)
+    if T == 0:                                            # no vocal to hear (shorter than one frame)
+        return nothing
     ext = np.full(S, blank)
     ext[1::2] = tokens
     direct = np.zeros(S, bool)                            # token -> next token without a blank, when they differ
@@ -90,6 +93,8 @@ def align(logp: np.ndarray, lines: list[np.ndarray], skip_cost: float | None = 8
             if e > total:
                 total, s = float(e), int(a if dp[a] >= dp[b] else b)
         line_of_target = {int(x): j for j, x in enumerate(targets, start=1)}
+    if total < NEG / 2:                                   # no path: too few frames for even the shortest line
+        return nothing
 
     first, last = np.full(n_tok, -1), np.full(n_tok, -1)
     s = int(s)
@@ -104,5 +109,8 @@ def align(logp: np.ndarray, lines: list[np.ndarray], skip_cost: float | None = 8
         s = int(skip_src[t, line_of_target[s]]) if c == 3 else s - c
     skipped = [True] * len(lines)
     for pos, j in enumerate(real):
-        skipped[j] = bool((first[starts[pos]:starts[pos + 1]] < 0).all())
+        span = slice(starts[pos], starts[pos + 1])
+        skipped[j] = bool((first[span] < 0).any())        # a line is placed whole or not at all
+        if skipped[j]:
+            first[span], last[span] = -1, -1
     return Alignment(first, last, skipped, total)

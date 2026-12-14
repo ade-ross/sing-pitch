@@ -150,6 +150,8 @@ class LyricsEditor(QtWidgets.QWidget):
         new = edit.set_text(self._lyrics, item.row(), item.text())
         if new != self._lyrics:
             self._apply(new)
+        elif item.text() != self._lyrics.lines[item.row()].text:
+            self._fill()                          # refused (no words) or only spaces changed: show the text kept
 
     def _tell(self, lyrics: Lyrics) -> None:
         callback = self._on_change()
@@ -183,7 +185,10 @@ class LyricsEditor(QtWidgets.QWidget):
                     item.setText(text)
                     flags = QtCore.Qt.ItemIsSelectable | QtCore.Qt.ItemIsEnabled
                     item.setFlags(flags | QtCore.Qt.ItemIsEditable if c == 1 else flags)
-                    item.setForeground(QtCore.Qt.gray if state == "skipped" else QtCore.Qt.black)
+                    if state == "skipped":    # dimmed, from the palette: readable in a dark theme too
+                        item.setForeground(self.table.palette().color(QtGui.QPalette.Disabled, QtGui.QPalette.Text))
+                    else:
+                        item.setData(QtCore.Qt.ForegroundRole, None)      # the palette's own text colour
                     self.table.setItem(r, c, item)
             self.table.resizeColumnToContents(0)
             self.table.resizeColumnToContents(2)
