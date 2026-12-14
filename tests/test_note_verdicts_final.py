@@ -69,7 +69,7 @@ def test_the_live_bar_colours_are_the_summary_verdicts(tmp_path):
             qa.set(name, value)
         w.note_length_slider.setValue(slider_of_length(0.3))
         qa.start_take()
-        qa.wait_until(lambda: (qa.song_position() or 0) > LEAD_S + NOTE_S * len(NOTES) + 0.5, timeout_s=30)
+        qa.wait_until(lambda: (qa.scored_position() or 0) > LEAD_S + NOTE_S * len(NOTES) + 0.5, timeout_s=30)
         live = dict(w._verdicts)
         qa.stop_take()
     home, take = tmp_path, last_take_id(tmp_path)
