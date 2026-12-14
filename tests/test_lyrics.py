@@ -207,9 +207,10 @@ def test_the_aligner_gives_one_frame_per_20_ms_of_the_vocal_across_its_30_s_chun
     from types import SimpleNamespace
 
     import soundfile as sf
-    import torch
 
     from sing_pitch.lyrics.aligner import SAMPLE_RATE, MmsAligner
+
+    torch = pytest.importorskip("torch")                 # the import extra: not installed in CI
 
     scale = 2.0 ** -21
     seconds = 65
