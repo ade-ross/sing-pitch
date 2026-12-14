@@ -202,6 +202,19 @@ class QA:
         backing = self.window._backing
         return None if backing is None else backing.position_s()
 
+    def scored_position(self) -> float | None:
+        """Song time of the newest frame the live scoring has tallied (None before the first): what the note verdicts
+        are up to. It trails song_position(), by more on a busy machine: a test about verdicts waits on this, so the
+        verdicts it reads belong to the song time it checks them against."""
+        import numpy as np
+
+        w = self.window
+        if w._note_tally is None or w._tallied_t is None:
+            return None
+        fold = w._fold()
+        song = float(w._song_times(fold.to_view(np.array([w._tallied_t])), fold)[0])
+        return song if np.isfinite(song) else None
+
     def summary(self) -> str:
         return self.window.summary_label.text()
 

@@ -26,8 +26,18 @@ def notes_echo_singer(home):
 
 
 def in_pass(qa, n: int, lo: float, hi: float):
-    return lambda: qa.window.loop_label.text().startswith(f"Loop · Pass {n}") \
-        and lo <= (qa.song_position() or 0) < hi
+    """The scoring is in Pass n, at song time [lo, hi). Both from the scoring, not from the song heard (the loop label,
+    the Backing), which runs ahead of it by more on a busy machine (CI, a loaded Mac): the verdicts read then belong
+    to the Pass and the song time they are checked against. The scoring closes one verdict era per Take boundary:
+    the jump into the Section when Loop turns on, then each Pass, so in Pass n it has closed n."""
+    return lambda: len(qa.window._verdict_eras) == n and lo <= (qa.scored_position() or 0) < hi
+
+
+def judged_ahead(qa) -> list[int]:
+    """Notes with a verdict that end after the song time scored: none may have one."""
+    w, scored = qa.window, qa.scored_position()
+    ends, _ = w._melody.note_spans_s()
+    return [k for k in w._verdicts if ends[k] > scored]
 
 
 def test_each_pass_starts_with_no_verdicts_and_the_last_note_is_judged_inside_its_pass(tmp_path):
@@ -43,8 +53,7 @@ def test_each_pass_starts_with_no_verdicts_and_the_last_note_is_judged_inside_it
         last = int(w._melody.note_index_at(np.array([8.1]))[0])
         assert any(v.get(last) is Band.GREEN for _, v in w._verdict_eras)    # Pass 1's last note, in Pass 1
         qa.wait_until(in_pass(qa, 2, 6.0, 8.2), timeout_s=20)
-        ends, _ = w._melody.note_spans_s()
-        assert w._verdicts and all(ends[k] < 6.0 for k in w._verdicts)        # only notes Pass 2 has passed
+        assert w._verdicts and judged_ahead(qa) == []                         # only notes Pass 2 has passed
         assert set(w._verdicts.values()) == {Band.GREEN}
         qa.stop_take()
 
@@ -53,10 +62,11 @@ def test_a_jump_back_clears_the_verdicts_of_the_notes_ahead(tmp_path):
     with notes_echo_singer(tmp_path) as qa:
         w = qa.window
         qa.start_take()
-        qa.wait_until(lambda: (qa.song_position() or 0) > 6.0, timeout_s=20)
+        qa.wait_until(lambda: (qa.scored_position() or 0) > 6.0, timeout_s=20)
         assert w._verdicts
         click_timeline(qa, 1.0)
-        qa.wait_until(lambda: 1.8 <= (qa.song_position() or 0) < 3.0, timeout_s=20)
-        ends, _ = w._melody.note_spans_s()
-        assert all(ends[k] < 1.8 for k in w._verdicts)                         # the notes ahead are uncoloured
+        # scored after the jump, and still short of 6.0, where the Take before had its verdicts (a window wide enough
+        # that the scoring, which moves in bigger strides on a busy machine, cannot step over it)
+        qa.wait_until(lambda: 1.8 <= (qa.scored_position() or 0) < 5.5, timeout_s=20)
+        assert judged_ahead(qa) == []                                          # the notes ahead are uncoloured
         qa.stop_take()

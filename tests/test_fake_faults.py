@@ -86,19 +86,35 @@ def test_drift_makes_the_output_play_more_frames_than_the_mic_hears():
     assert np.polyfit(t, f / SR, 1)[0] == pytest.approx(1.002, abs=1e-5)       # the DAC times say so too
 
 
-def test_a_deadline_turns_a_held_gil_into_lost_blocks_on_both_sides():
+def test_a_deadline_turns_a_held_gil_into_lost_blocks_on_both_sides(monkeypatch):
     """The UI thread holds the GIL 150 ms (app time at scale 1): the hub cannot run, and once it can, the output steps
-    more than 20 ms late and the mic steps more than 60 ms late are lost, as the device would have lost them."""
+    more than 20 ms late and the mic steps more than 60 ms late are lost, as the device would have lost them.
+
+    Checked against how late each step really ran, not against a fixed 40 ms between the two sides: the hub runs the
+    missed steps back to back, so on a slow machine (CI) they catch up more slowly and more of them pass each deadline.
+    (macOS CI: 53 and 64 ms between the sides where a fast Mac gives 40.)"""
+    seen = []                                           # per step: how late it ran, and whether it had streams
+    step = FakeAudioHub._step
+
+    def recording_step(self):
+        seen.append((self._late_s, bool(self._outputs), bool(self._inputs)))
+        step(self)
+
+    monkeypatch.setattr(FakeAudioHub, "_step", recording_step)
+
     def stall(hub):
         while hub.now_s < 0.5:
             time.sleep(0.002)
         hold_the_gil(150)
 
     hub, out, mic, dacs, chunks = run("deadline=20:60", seconds=1.0, scale=1.0, during=stall)
+    assert 0.145 < max(late for late, _, _ in seen) < 0.4                     # the hold stopped the hub ~150 ms
+    assert hub.lost_out_steps == sum(late > 0.020 and o for late, o, _ in seen)
+    assert hub.lost_in_steps == sum(late > 0.060 and i for late, _, i in seen)
     lost_out = hub.lost_out_steps * STEP / SR
     lost_in = hub.lost_in_steps * STEP / SR
-    late = lost_out - 0.130               # scheduling delay on a loaded machine, the same for both sides
-    assert -0.015 < late < 0.08 and lost_in == pytest.approx(lost_out - 0.040, abs=0.011)   # 150 - 20 / 150 - 60 ms
+    assert lost_out >= 0.125 - STEP / SR and lost_in >= 0.085 - STEP / SR     # at least 150 - 20 / 150 - 60 ms
+    assert lost_out - lost_in >= 0.040 - 2 * STEP / SR                        # the mic waits 40 ms longer
     assert sum(dac_jumps(dacs)) == pytest.approx(lost_out, abs=1e-6)
     assert mic.times.lost_s == pytest.approx(lost_in, abs=1e-6)
 
@@ -112,13 +128,17 @@ def test_without_faults_a_held_gil_loses_nothing():
 
 
 def test_the_hub_clock_runs_between_steps_and_matches_the_output_timestamps():
+    """Measured against the wall time that really passed: a 3 ms sleep took 27 ms on macOS CI, and the clock rightly
+    moved 27 ms."""
     hub = FakeAudioHub(time_scale=1.0)
     try:
         time.sleep(0.1)
+        w0 = time.perf_counter()
         a = hub.now()
         time.sleep(0.003)
         b = hub.now()
-        assert 0.0 < b - a < 0.02                       # moves within a 5.3 ms step, never ahead of what is played
-        assert hub.now_s - STEP / SR <= b <= hub.now_s + 1e-9
+        wall = time.perf_counter() - w0
+        assert 0.0 < b - a <= wall + STEP / SR          # moves with the wall clock (a may sit up to a step behind)
+        assert hub.now_s - STEP / SR <= b <= hub.now_s + 1e-9   # never ahead of what is played
     finally:
         hub.close()
