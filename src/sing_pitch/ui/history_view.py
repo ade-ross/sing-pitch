@@ -20,6 +20,7 @@ EMPTY_FILTER_TEXT = "No scored Takes match this filter."
 
 
 TABLE_HEADERS = ("When", "Length", "Reference", "Song", "Section", "Pass", "Speed", "In tune", "Median cents off")
+SHORT_TAKE_S = 15        # "Hide Takes under" starts at this length: shorter ones are usually false starts
 WATCH_MS = 1000          # how often an open window looks for a newly saved Take
 
 
@@ -52,6 +53,13 @@ class HistoryView(QtWidgets.QWidget):
         self.section_box = eliding_combo(12)
         self.notes_box = eliding_combo(6)
         self.tolerance_box = eliding_combo(6)
+        self.hide_short_box = QtWidgets.QCheckBox("Hide Takes under")
+        self.hide_short_box.setToolTip("Leave out of the charts and the list the Takes shorter than this: false starts")
+        self.min_length_box = QtWidgets.QSpinBox()
+        self.min_length_box.setRange(1, 3600)
+        self.min_length_box.setSuffix(" s")
+        self.min_length_box.setValue(SHORT_TAKE_S)
+        self.min_length_box.setToolTip("The shortest Take still shown when Hide Takes under is ticked")
         self.refresh_button = QtWidgets.QPushButton("Refresh")
         for box, tip in ((self.reference_box, "Show only Takes against this Reference"),
                          (self.song_box, "Show only Takes of this song (Melody Takes)"),
@@ -109,6 +117,8 @@ class HistoryView(QtWidgets.QWidget):
             for w in items:
                 row.addWidget(w)
             row.addStretch(1)
+        more.addWidget(self.hide_short_box)
+        more.addWidget(self.min_length_box)
         more.addWidget(self.refresh_button)
         layout = QtWidgets.QVBoxLayout(self)
         layout.addLayout(top)
@@ -127,6 +137,8 @@ class HistoryView(QtWidgets.QWidget):
         self.takes_table.cellDoubleClicked.connect(self._replay_row)
         for box in self._boxes():
             box.currentIndexChanged.connect(self._apply_filters)
+        self.hide_short_box.toggled.connect(self._apply_filters)
+        self.min_length_box.valueChanged.connect(self._apply_filters)
         self._table_seen: tuple[int, int] | None = None       # takes.csv as the window last read it (mtime, size)
         space = QtGui.QShortcut(QtGui.QKeySequence(QtCore.Qt.Key_Space), self)     # bound signal: no lambda over self
         space.setContext(QtCore.Qt.WindowShortcut)
@@ -188,9 +200,10 @@ class HistoryView(QtWidgets.QWidget):
             box.setEnabled(enabled)
         self._apply_filters()
 
-    def _apply_filters(self) -> None:
+    def _apply_filters(self, *_) -> None:
         ref, song, guide, speed, section, notes, tolerance = (box.currentData() for box in self._boxes())
-        self.show_series(self.history.series(ref, song, guide, speed, section, notes, tolerance))
+        shortest = float(self.min_length_box.value()) if self.hide_short_box.isChecked() else None
+        self.show_series(self.history.series(ref, song, guide, speed, section, notes, tolerance, shortest))
 
     def pct_label(self) -> str:
         return self._pct_plot.getAxis("left").labelText

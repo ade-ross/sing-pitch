@@ -83,3 +83,25 @@ def test_each_take_shows_how_long_it_ran_so_a_short_one_stands_out(qtbot, tmp_pa
     assert TABLE_HEADERS[:2] == ("When", "Length")
     assert [cells(v, r)["Length"] for r in range(v.takes_table.rowCount())] == ["", "", "1:02:05", "4:26", "0:06"]
     assert cells(v, 4)["Pass"] == "1"                                  # the other columns did not move
+
+
+def test_short_takes_can_be_hidden_from_the_list_and_the_charts_at_a_length_of_your_choice(qtbot, tmp_path):
+    rows = [dict(pass_row("start", 10, 1), duration_s="6"), dict(pass_row("song", 20, 2), duration_s="200"),
+            dict(pass_row("half", 30, 3), duration_s="40"), pass_row("old", 40, 4)]      # no length: always kept
+    write_table(tmp_path, rows)
+    v = HistoryView(tmp_path)
+    qtbot.addWidget(v)
+
+    def shown():
+        return [v.takes_table.item(r, 0).data(0x0100) for r in range(v.takes_table.rowCount())]
+
+    assert not v.hide_short_box.isChecked() and v.min_length_box.value() == 15
+    assert shown() == ["old", "half", "song", "start"]
+    v.hide_short_box.setChecked(True)
+    assert shown() == ["old", "half", "song"] and len(v.pct_curve.getData()[0]) == 3
+    v.min_length_box.setValue(60)
+    assert shown() == ["old", "song"]
+    v.reload()                                                       # a newly saved Take: the choice stays
+    assert shown() == ["old", "song"]
+    v.hide_short_box.setChecked(False)
+    assert len(shown()) == 4

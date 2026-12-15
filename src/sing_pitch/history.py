@@ -77,15 +77,17 @@ class History:
 
     def series(self, reference: str | None = None, song: str | None = None, guide_vocal: str | None = None,
                speed: int | None = None, section: str | None = None, note_mode: str | None = None,
-               tolerance: float | None = None) -> Series:
+               tolerance: float | None = None, min_duration_s: float | None = None) -> Series:
         """The Takes matching every filter given (None = any). section: a Section name, or WHOLE_SONG for Takes that
-        were not a Pass. tolerance: the Tolerance in cents the Takes were scored with."""
+        were not a Pass. tolerance: the Tolerance in cents the Takes were scored with. min_duration_s: Takes that ran
+        less are left out; a Take whose length is unknown is kept."""
         pts = [p for p in self._points
                if (reference is None or p.reference == reference) and (song is None or p.song == song)
                and (guide_vocal is None or p.guide_vocal == guide_vocal) and (speed is None or p.speed_pct == speed)
                and (section is None or (p.section or WHOLE_SONG) == section)
                and (note_mode is None or p.note_mode == note_mode)
-               and (tolerance is None or p.tolerance_cents == tolerance)]
+               and (tolerance is None or p.tolerance_cents == tolerance)
+               and (min_duration_s is None or p.duration_s is None or p.duration_s >= min_duration_s)]
         return Series([p.started_at for p in pts], [p.pct_in_tune for p in pts], [p.median_abs_cents for p in pts],
                       tolerance_cents=[p.tolerance_cents for p in pts], points=pts)
 
