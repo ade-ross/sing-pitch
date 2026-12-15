@@ -25,6 +25,7 @@ class HistoryPoint:
     take_id: str = ""                 # the Take's id in the summary table (what a replay asks for)
     tolerance_cents: float = 25.0     # the Tolerance it was scored with; rows saved before the column: 25
     pass_index: int | None = None     # the Pass number of a looped Section's Take (None = not a Pass)
+    duration_s: float | None = None   # how long the Take ran; None when its cell is empty or unreadable
 
 
 @dataclass(frozen=True)
@@ -109,7 +110,17 @@ def load_history(home: Path) -> History:
                     guide_vocal=guide, speed_pct=speed, section=(r.get("section_name") or None),
                     note_mode=row_notes(r)[0], take_id=r.get("id") or "", tolerance_cents=row_config(r).green_cents,
                     pass_index=int(r["pass_index"]) if r.get("pass_index") else None,
+                    duration_s=_seconds(r.get("duration_s")),
                 ))
             except (KeyError, TypeError, ValueError):
                 continue
     return History(points)
+
+
+def _seconds(cell: str | None) -> float | None:
+    """A duration cell as seconds; None when it is missing, unreadable or negative (the Take still shows)."""
+    try:
+        value = float(cell) if cell else None
+    except ValueError:
+        return None
+    return value if value is not None and value >= 0 else None

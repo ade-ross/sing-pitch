@@ -71,3 +71,15 @@ def test_a_reload_keeps_the_chosen_row(qtbot, tmp_path):
     v.reload()
     rows = v.takes_table.selectionModel().selectedRows()
     assert len(rows) == 1 and v.takes_table.item(rows[0].row(), 0).data(0x0100) == chosen
+
+
+def test_each_take_shows_how_long_it_ran_so_a_short_one_stands_out(qtbot, tmp_path):
+    rows = [dict(pass_row("short", 10, 1), duration_s="6.096"), dict(pass_row("song", 20, 2), duration_s="265.952"),
+            dict(pass_row("long", 30, 3), duration_s="3725"), pass_row("old", 40, 4),          # saved before: no cell
+            dict(pass_row("bad", 50, 5), duration_s="n/a")]
+    write_table(tmp_path, rows)
+    v = HistoryView(tmp_path)
+    qtbot.addWidget(v)
+    assert TABLE_HEADERS[:2] == ("When", "Length")
+    assert [cells(v, r)["Length"] for r in range(v.takes_table.rowCount())] == ["", "", "1:02:05", "4:26", "0:06"]
+    assert cells(v, 4)["Pass"] == "1"                                  # the other columns did not move

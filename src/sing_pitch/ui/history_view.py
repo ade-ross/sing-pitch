@@ -19,8 +19,17 @@ EMPTY_TEXT = "No Takes yet. Sing a Take and it will show up here."
 EMPTY_FILTER_TEXT = "No scored Takes match this filter."
 
 
-TABLE_HEADERS = ("When", "Reference", "Song", "Section", "Pass", "Speed", "In tune", "Median cents off")
+TABLE_HEADERS = ("When", "Length", "Reference", "Song", "Section", "Pass", "Speed", "In tune", "Median cents off")
 WATCH_MS = 1000          # how often an open window looks for a newly saved Take
+
+
+def format_duration(seconds: float | None) -> str:
+    """A Take's length as m:ss (h:mm:ss from an hour), so a short Take worth deleting shows at a glance; "" unknown."""
+    if seconds is None:
+        return ""
+    minutes, secs = divmod(round(seconds), 60)
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"
 
 
 class HistoryView(QtWidgets.QWidget):
@@ -63,6 +72,7 @@ class HistoryView(QtWidgets.QWidget):
         header = self.takes_table.horizontalHeader()
         header.setStretchLastSection(True)
         header.setSectionResizeMode(0, QtWidgets.QHeaderView.ResizeToContents)
+        header.setSectionResizeMode(1, QtWidgets.QHeaderView.ResizeToContents)
         self.takes_table.setToolTip("Your Takes, newest first: double-click one to replay it")
         self.replay_button = QtWidgets.QPushButton("Replay")
         self.replay_button.setToolTip("Replay the chosen Take in the main window, with the settings it was sung with")
@@ -209,7 +219,8 @@ class HistoryView(QtWidgets.QWidget):
         chosen = self._chosen_take_id()                      # a reload keeps the row that was chosen
         self.takes_table.setRowCount(len(points))
         for r, p in enumerate(points):
-            cells = (p.started_at.strftime("%Y-%m-%d %H:%M:%S"), REFERENCE_LABEL.get(p.reference, p.reference),
+            cells = (p.started_at.strftime("%Y-%m-%d %H:%M:%S"), format_duration(p.duration_s),
+                     REFERENCE_LABEL.get(p.reference, p.reference),
                      p.song or "", p.section or "", "" if p.pass_index is None else str(p.pass_index),
                      f"{p.speed_pct} %", f"{p.pct_in_tune:.0f} %", f"{p.median_abs_cents:.0f}")
             for c, text in enumerate(cells):
