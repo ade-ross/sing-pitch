@@ -75,18 +75,21 @@ def opened(stream):
 
 def rescan() -> bool:
     """Make PortAudio list the devices again, so headphones connected since the start show up. Restarting PortAudio
-    closes its streams, so nothing happens while a stream of the app is open: then False. Never raises."""
+    closes its streams, so nothing happens while a stream of the app is open: then False. Never raises. A restart that
+    stopped PortAudio but could not start it again is retried by the next call, so the app is never left without audio
+    for the rest of its run."""
     global _done
     if any(not getattr(s, "closed", True) for s in _streams):
         return False
     try:
         import sounddevice as sd
 
-        sd._terminate()
+        if getattr(sd, "_initialized", 1):     # 0: the last restart stopped PortAudio and failed to start it
+            sd._terminate()
+        _done = False                          # the chosen host API and its defaults are read again from the new list
         sd._initialize()
-        sd.default.device = (None, None)    # indices of the old list; host_api() points them at the new one
+        sd.default.device = (None, None)       # indices of the old list; host_api() points them at the new one
     except Exception:
         return False
-    _done = False
     host_api()
     return True

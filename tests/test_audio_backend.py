@@ -85,13 +85,20 @@ class Restartable(FakeSd):
 
     def __init__(self, apis, devices=(), default_hostapi=0):
         super().__init__(apis, devices, default_hostapi)
-        self.plugged, self.restarts = list(devices), 0
+        self.plugged, self.restarts, self._initialized = list(devices), 0, 1
 
     def _terminate(self):
-        self._devices = None
+        if not self._initialized:
+            raise RuntimeError("PortAudio not initialized")
+        self._devices, self._initialized = None, self._initialized - 1
 
     def _initialize(self):
-        self._devices, self.restarts = list(self.plugged), self.restarts + 1
+        self._devices, self.restarts, self._initialized = list(self.plugged), self.restarts + 1, self._initialized + 1
+
+    def query_devices(self, device=None, kind=None):
+        if self._devices is None:
+            raise RuntimeError("PortAudio not initialized")
+        return super().query_devices(device, kind)
 
 
 class Stream:
@@ -129,9 +136,18 @@ def test_no_rescan_while_a_stream_is_open_because_restarting_portaudio_would_clo
     assert audio_backend.rescan() and restartable.restarts == 1
 
 
-def test_a_rescan_that_fails_is_only_reported(restartable, monkeypatch):
+def test_a_restart_that_fails_is_reported_and_the_next_rescan_brings_portaudio_back(restartable, monkeypatch):
+    sd = restartable
+    audio_backend.host_api()
+    start = sd._initialize
+
     def broken():
         raise OSError("PortAudio cannot start")
 
-    monkeypatch.setattr(restartable, "_initialize", broken)
-    assert not audio_backend.rescan()
+    monkeypatch.setattr(sd, "_initialize", broken)
+    assert not audio_backend.rescan()                          # stopped, could not start again
+    assert sd._initialized == 0
+    monkeypatch.setattr(sd, "_initialize", start)              # the next try (the list opened again) works
+    sd.plugged.append(BUDS)
+    assert audio_backend.rescan() and sd._initialized == 1     # started once, not stopped first
+    assert BUDS in audio_backend.devices_of_host_api(sd.query_devices()) and sd.default.device == (12, 10)

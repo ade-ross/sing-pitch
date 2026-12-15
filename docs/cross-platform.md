@@ -55,7 +55,8 @@ Used by `audio_input.list_inputs`, `SoundDeviceInput.start`, `playback.outputs.l
 listed the same devices again, and headphones connected after the app opened never showed. `rescan()` restarts
 PortAudio (about 70 ms on the Windows laptop) and points the defaults at the new list. A restart closes every stream
 PortAudio has open, so each stream the app opens passes through `opened()`, and `rescan()` does nothing while one of
-them is still open (a Replay playing, say): the list then updates the next time. Opening the Input or Output list
+them is still open. In the window that cannot happen today (the boxes and Refresh are locked during a Take and a
+calibration, the only times a stream is open); the guard keeps it so if that changes. Opening the Input or Output list
 rescans, and so does Refresh. Tried on the Windows laptop: headphones connected after the app opened showed in the
 Output list.
 
