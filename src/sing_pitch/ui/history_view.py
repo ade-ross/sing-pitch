@@ -54,7 +54,8 @@ class HistoryView(QtWidgets.QWidget):
         self.notes_box = eliding_combo(6)
         self.tolerance_box = eliding_combo(6)
         self.hide_short_box = QtWidgets.QCheckBox("Hide Takes under")
-        self.hide_short_box.setToolTip("Leave out of the charts and the list the Takes shorter than this: false starts")
+        self.hide_short_box.setToolTip("Leave out of the charts and the list the Takes shorter than this: false "
+                                       "starts. Passes of a Section always show")
         self.min_length_box = QtWidgets.QSpinBox()
         self.min_length_box.setRange(1, 3600)
         self.min_length_box.setSuffix(" s")

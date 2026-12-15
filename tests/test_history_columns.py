@@ -19,6 +19,10 @@ def pass_row(i, second, pass_index, section="Chorus 1", pct="77"):
             "speed_pct": "100"}
 
 
+def whole_row(i, second, duration_s):
+    return dict(pass_row(i, second, "", section=""), duration_s=duration_s)
+
+
 def cells(v, r):
     return {h: v.takes_table.item(r, c).text() for c, h in enumerate(TABLE_HEADERS)}
 
@@ -86,8 +90,8 @@ def test_each_take_shows_how_long_it_ran_so_a_short_one_stands_out(qtbot, tmp_pa
 
 
 def test_short_takes_can_be_hidden_from_the_list_and_the_charts_at_a_length_of_your_choice(qtbot, tmp_path):
-    rows = [dict(pass_row("start", 10, 1), duration_s="6"), dict(pass_row("song", 20, 2), duration_s="200"),
-            dict(pass_row("half", 30, 3), duration_s="40"), pass_row("old", 40, 4)]      # no length: always kept
+    rows = [whole_row("start", 10, "6"), whole_row("song", 20, "200"), whole_row("half", 30, "40"),
+            whole_row("old", 40, "")]                                                    # no length: always kept
     write_table(tmp_path, rows)
     v = HistoryView(tmp_path)
     qtbot.addWidget(v)
@@ -105,3 +109,11 @@ def test_short_takes_can_be_hidden_from_the_list_and_the_charts_at_a_length_of_y
     assert shown() == ["old", "song"]
     v.hide_short_box.setChecked(False)
     assert len(shown()) == 4
+
+
+def test_hiding_short_takes_keeps_the_passes_of_a_short_section(qtbot, tmp_path):
+    write_table(tmp_path, [dict(pass_row("pass", 10, 1), duration_s="9"), whole_row("start", 20, "9")])
+    v = HistoryView(tmp_path)
+    qtbot.addWidget(v)
+    v.hide_short_box.setChecked(True)
+    assert [v.takes_table.item(r, 0).data(0x0100) for r in range(v.takes_table.rowCount())] == ["pass"]

@@ -184,8 +184,9 @@ Section for next time.
 
 **History** shows every Take: the percentage in tune and the cents off over time, with filters for the song, the
 Section, the Speed and the other settings, so you compare like with like. **Length** says how long each Take ran;
-tick **Hide Takes under** (15 s to start, any length you type) to leave false starts out of the list and the charts.
-Select a Take and press **Replay** to watch it again on the plot. **Replay last Take** in the main window does the same for the last one.
+tick **Hide Takes under** (15 s to start, any length you type) to leave false starts out of the list and the charts
+(Passes of a Section always show). Select a Take and press **Replay** to watch it again on the plot. **Replay last
+Take** in the main window does the same for the last one.
 
 ## Without a song
 
