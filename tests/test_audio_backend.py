@@ -78,3 +78,60 @@ def test_without_a_preferred_host_api_everything_is_left_to_portaudio(fake_sd):
     assert audio_backend.host_api() is None
     assert audio_backend.devices_of_host_api(sd.query_devices()) == sd.query_devices()
     assert audio_backend.stream_options() == {}
+
+
+class Restartable(FakeSd):
+    """A sounddevice whose device list changes only when PortAudio is restarted, as the real one."""
+
+    def __init__(self, apis, devices=(), default_hostapi=0):
+        super().__init__(apis, devices, default_hostapi)
+        self.plugged, self.restarts = list(devices), 0
+
+    def _terminate(self):
+        self._devices = None
+
+    def _initialize(self):
+        self._devices, self.restarts = list(self.plugged), self.restarts + 1
+
+
+class Stream:
+    closed = False
+
+
+BUDS = dict(index=14, name="Headphones (WF-1000XM5)", hostapi=2, max_input_channels=0, max_output_channels=2)
+
+
+@pytest.fixture
+def restartable(monkeypatch):
+    sd = Restartable(WINDOWS_APIS, WINDOWS_DEVICES)
+    monkeypatch.setitem(sys.modules, "sounddevice", sd)
+    monkeypatch.setattr(audio_backend, "_done", False)
+    monkeypatch.setattr(audio_backend, "_chosen", None)
+    monkeypatch.setattr(audio_backend, "_streams", audio_backend.weakref.WeakSet())
+    return sd
+
+
+def test_headphones_connected_after_the_start_are_listed_after_a_rescan(restartable):
+    sd = restartable
+    audio_backend.host_api()
+    sd.plugged.append(BUDS)
+    sd._apis = [*WINDOWS_APIS[:2], dict(WINDOWS_APIS[2], default_output_device=14), WINDOWS_APIS[3]]
+    assert BUDS not in sd.query_devices()                       # PortAudio's list is the one from its start
+    assert audio_backend.rescan()
+    assert BUDS in audio_backend.devices_of_host_api(sd.query_devices())
+    assert sd.default.device == (12, 14)                        # the new default output of WASAPI
+
+
+def test_no_rescan_while_a_stream_is_open_because_restarting_portaudio_would_close_it(restartable):
+    stream = audio_backend.opened(Stream())
+    assert not audio_backend.rescan() and restartable.restarts == 0
+    stream.closed = True
+    assert audio_backend.rescan() and restartable.restarts == 1
+
+
+def test_a_rescan_that_fails_is_only_reported(restartable, monkeypatch):
+    def broken():
+        raise OSError("PortAudio cannot start")
+
+    monkeypatch.setattr(restartable, "_initialize", broken)
+    assert not audio_backend.rescan()
